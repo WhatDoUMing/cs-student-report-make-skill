@@ -1,10 +1,44 @@
-# Python
+# Local development
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.venv/
+venv/
+.idea/
+.vscode/
+.env
+.env.*
+*.key
+*.pem
+*.log
+.DS_Store
+Thumbs.db
 
-# 生成物与临时目录
+# Private coursework and generated files
 out/
+answer/
+captures/
+screenshots/
+_report_tmp/
 ~$*
 *.tmp
-_report_tmp/
+*.doc
+*.docx
+*.xls*
+*.ppt*
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.zip
+*.rar
+*.7z
+*.exe
+*.db
+*.sqlite*
+config.local.json
+config-exp*.json
+*.local.md
+*.local.sql

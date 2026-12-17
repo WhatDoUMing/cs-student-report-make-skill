@@ -110,10 +110,21 @@ def check(work):
     text = "\n".join(p.text for p in walk(doc))
     for name in SECTIONS:
         assert name in text, f"缺少栏目：{name}"
-    assert sum(len(c.tables) for row in form.rows for c in row.cells) >= 1
+    content = form.rows[-1].cells[0]
+    assert len(content.tables) == 1
+    form_width = sum(column.width for column in form.columns)
+    nested_width = sum(column.width for column in content.tables[0].columns)
+    assert nested_width >= form_width * 0.9
+    for p in content.paragraphs:
+        if p.text in SECTIONS:
+            assert p.paragraph_format.keep_with_next
 
-    # 9) fence_to_sql 真的把 SQL 源文件换进来了（这行注释来自 01_create_database.sql）
-    assert "创建实验用数据库" in text
+    # 验证两个代码块的来源与顺序，防止空围栏或映射错位。
+    for name in ("01_create_database.sql", "02_create_tables.sql"):
+        for line in (work / "SQL" / name).read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                assert line in text
+    assert text.index("CREATE DATABASE demo_inventory") < text.index("CREATE TABLE bins")
 
     # 10) 代码块里没有装饰性横幅批注
     assert "/* ====" not in text
@@ -126,23 +137,15 @@ def check(work):
 
 
 def prepare(work):
-    if work.exists():
-        shutil.rmtree(work)
     work.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(DEMO, work, ignore=shutil.ignore_patterns("out", "__pycache__"))
 
 
 def test_demo():
-    work_root = os.environ.get("SQL_REPORT_WORKDIR")
-    if work_root:
-        work = Path(work_root) / "demo"
+    with tempfile.TemporaryDirectory(dir=os.environ.get("SQL_REPORT_WORKDIR") or None) as td:
+        work = Path(td) / "demo"
         prepare(work)
         check(work)
-    else:
-        with tempfile.TemporaryDirectory() as td:
-            work = Path(td) / "demo"
-            prepare(work)
-            check(work)
     print("OK：demo 生成成功，黑色 / 行距 / 报告表 / 可重复 全部通过")
 
 

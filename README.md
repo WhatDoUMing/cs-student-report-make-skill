@@ -1,210 +1,106 @@
-# sql_skills · SQL 实验报告排版技能
+# 计算机实验报告 Skills
 
-> 仓库：<https://github.com/WhatDoUMing/cs-student-report-make-skill>
+[![测试](https://github.com/WhatDoUMing/cs-student-report-make-skill/actions/workflows/test.yml/badge.svg)](https://github.com/WhatDoUMing/cs-student-report-make-skill/actions/workflows/test.yml)
+[![License MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue.svg)](https://www.python.org/)
-[![test](https://img.shields.io/badge/tests-smoke%20passed-brightgreen.svg)](tests/test_demo.py)
+把实验指导书、源码和运行记录整理成可编辑的 Word 报告。数据库、Python、C 语言数据结构各有一套独立的 Skill，可以按课安装，也可以直接运行仓库里的排版脚本。
 
-把 **Markdown 写的数据库 / SQL 上机实验报告**，一键排成学校要的 Word 文档：
-正文装进那张 6 列报告表（`1．实验目的：` ～ `实验总结：`），**全文黑色、三档固定行距、代码块等宽字体**，
-报告里的代码块还能自动替换成真正执行过的 `SQL/*.sql` 源文件，保证「报告里的代码 = 跑过的代码」。
+| 课程 | Skill 调用名 | 适用场景 | 示例 |
+| --- | --- | --- | --- |
+| 数据库 SQL | [`$sql-report-make`](skills/sql_report_make/SKILL.md) | 六列报告表、SQL 文件引用、真实执行截图、嵌套数据表 | [配置](skills/sql_report_make/examples/demo/config-example.json) / [正文](skills/sql_report_make/examples/demo/实验报告.md) |
+| Python 程序设计 | [`$python-report-make`](skills/python-report-make/SKILL.md) | 逐题编写伪代码，配对源码、运行截图与结果分析，按需打包源码 | [配置](skills/python-report-make/examples/demo/config.json) / [示例程序](skills/python-report-make/examples/demo/readings.py) |
+| C 语言数据结构 | [`$data-structure-report-make`](skills/data-structure-report-make/SKILL.md) | 保留独立封面，说明存储结构、算法和复杂度，核对关键代码与运行结果 | [配置](skills/data-structure-report-make/examples/demo/config.json) / [顺序栈示例](skills/data-structure-report-make/examples/demo/stack.c) |
 
-面向 AI 编程助手（Claude Code / DSH 等）的 **skill**：说一句「用 sql_report_make 排报告」就行；
-也可以当普通命令行工具用。
-
-## 解决什么问题
-
-| 常见抱怨 | 原因 | 本技能的做法 |
-| --- | --- | --- |
-| 行距时大时小、太挤 | 原文没设行距，只能由字体默认行高决定；代码块与正文字号不同，交界处跳变 | 全篇只设三种**固定值**行距：正文 18 磅、代码 12 磅、表格 14 磅；每个段落关闭「对齐到文档网格」 |
-| 颜色太多、花花绿绿 | 转换工具带来的 `source code` 语法高亮样式与主题配色 | 正文 run、样式定义、`theme1.xml` **三处一起改**成黑色 |
-| 全角空格与半角空格混用 | 源文件里混着 `U+3000` | `space_fix` 统一换成两个半角空格 |
-| 正文没装进学校的报告表 | 6 列表格，手抄容易错位 | Markdown 里用 `<form>` 块描述，生成器渲染成报告表并合并单元格 |
-| 不要目录页 | 报告不需要目录 | `toc.enabled=false`，不生成目录表与 `PAGEREF` 域 |
-| 代码块与脚本不一致 | 报告里是手抄的 | `fence_to_sql` 把指定代码块替换为 `SQL/*.sql` 源文件内容（⚠ 编号按全文顺序，改 md 后必须重新核对） |
-| 代码里一堆装饰性横幅注释 | 脚本开头写 `/* ==== 实验1 … 任务N：… ==== */` | 脚本只保留 `--` 逐行说明注释 |
+**从旧版 SQL 升级**    仓库保留 `skills/sql_report_make/`、`make_sql_report.py` 和原配置字段。新版 Skill 调用名使用连字符。更新已有安装前先备份本地修改，避免同时加载旧版和新版。若配置显式指定了母本或脚本，请确认文件与映射有效。缺失的引用会报错。
 
 ## 安装
 
-技能本体就是 `skills/sql_report_make/` 这一个文件夹（`SKILL.md` + `scripts/` + `examples/` + `reference/`），
-把它复制到助手的 skills 目录即可：
+先获取仓库。运行 Word 生成器需要 Python 3.10 或更高版本和 `python-docx`。
 
 ```bash
-# Claude Code
 git clone https://github.com/WhatDoUMing/cs-student-report-make-skill.git
-cp -r cs-student-report-make-skill/skills/sql_report_make ~/.claude/skills/
-
-# DSH（Windows 下为 %USERPROFILE%\.dsh\skills）
-cp -r cs-student-report-make-skill/skills/sql_report_make ~/.dsh/skills/
+cd cs-student-report-make-skill
+python -m pip install "python-docx>=1.1"
 ```
 
-Windows PowerShell：
+将需要的技能文件夹完整复制到助手的技能目录。每个目录包含 `SKILL.md`、界面信息、脚本和示例。下面的命令从仓库根目录执行，适用于首次安装。只需一门课时保留对应的复制命令即可。
+
+**Windows PowerShell**
 
 ```powershell
-Copy-Item -Recurse .\skills\sql_report_make "$env:USERPROFILE\.claude\skills\"
+$homeDir = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
+$dest = Join-Path $homeDir 'skills'
+New-Item -ItemType Directory -Force -Path $dest | Out-Null
+Copy-Item -Recurse -LiteralPath 'skills/sql_report_make' -Destination (Join-Path $dest 'sql-report-make')
+Copy-Item -Recurse -LiteralPath 'skills/python-report-make' -Destination $dest
+Copy-Item -Recurse -LiteralPath 'skills/data-structure-report-make' -Destination $dest
 ```
 
-也可以只当命令行工具用，不必装进助手：
+**macOS / Linux**
 
 ```bash
-pip install python-docx
-python skills/sql_report_make/scripts/make_sql_report.py 你的配置.json
+dest="${CODEX_HOME:-$HOME/.codex}/skills"
+mkdir -p "$dest"
+cp -R skills/sql_report_make "$dest/sql-report-make"
+cp -R skills/python-report-make "$dest/"
+cp -R skills/data-structure-report-make "$dest/"
 ```
 
-> 只在 Python 3.9+ 上测过，唯一必需依赖是 `python-docx`（Windows / macOS / Linux 都行，产物是标准 `.docx`）。
+使用 Claude Code 或 DSH 时，将目标目录改为 `~/.claude/skills/` 或 `~/.dsh/skills/`。让助手重新发现技能后，在保存实验材料的工作区发起任务。
 
-## 快速开始（跑仓库自带的示例）
+## 给助手的请求示例
 
-示例在 `skills/sql_report_make/examples/demo/`，自带一份空白母本和两段 SQL，**不需要学校的指导书**：
+**数据库**
+
+> 用 $sql-report-make 按指导书做数据库报告。使用指定数据库验证每一题，把 SQL 和执行结果截图放在一起。截图里看得清的 SQL 不用再抄一遍。保留我改过的实验目的。
+
+**Python**
+
+> 用 $python-report-make 处理当前目录的实验。主问题和附题按原顺序写。先运行程序，再把伪代码、源码截图、运行结果和分析放在同一题下。文件题还要核对输出文件。
+
+**数据结构**
+
+> 用 $data-structure-report-make 写栈和队列实验报告。沿用我提供的封面，解释队列回绕时的判空与判满条件，配上关键循环及运行截图。只交 Word。
+
+## 先试排一份报告
+
+从仓库根目录运行所选命令。示例全用虚构材料，无需连接数据库、安装 IDE 或提供个人资料。
 
 ```bash
-pip install python-docx
 python skills/sql_report_make/scripts/make_sql_report.py skills/sql_report_make/examples/demo/config-example.json
-# 产物：skills/sql_report_make/examples/demo/out/实验报告.docx
+python skills/python-report-make/scripts/make_report.py skills/python-report-make/examples/demo/config.json --draft
+python skills/data-structure-report-make/scripts/make_report.py skills/data-structure-report-make/examples/demo/config.json --draft
 ```
 
-生成器会打印自检结果：
+成品在相应技能的 `examples/demo/out/` 中。SQL 示例演示从两个文件引用语句。Python 和数据结构的示例会标明待补的截图。命令行工具负责排版，不会自动执行作业、连接数据库、控制 IDE 或捏造结果。
 
-```
-解析到 4 个内容块，代码块 2 个（含报告表内）
-  页面设置取自母本：template.docx
-  代码块0 改为引用源文件：01_create_database.sql
-  代码块1 改为引用源文件：02_create_tables.sql
-  fence_to_sql：命中 2/2
-  主题配色改为黑色 10 处
-  正文颜色： {'000000': 97}
-  行距取值： {'360twips/exact': 4, '280twips/exact': 48, '240twips/exact': 31}
-  结论：全文黑色、行距统一为三档固定值
-```
+### 换成自己的材料
 
-## 在真实作业里怎么用
+1. 把所需的示例配置复制到仓库外的实验目录，按本次指导书填写题目、要求和分析。已有手改报告先备份，定点修改时以最新 Word 为准。
+2. 在实际环境中运行并截图。用本地相对路径关联图片。多张截图按阅读顺序填写，长图按完整代码行拆分。不同题目的图片不要混用。
+3. 选一个新的 `out` 路径。Python 和数据结构正式生成时去掉 `--draft`，补全图片并改写示例中的预期结果。SQL 生成器保留原有的同名覆盖行为。打开 Word，逐页检查截图清晰度、题号和分页。
 
-1. 把 `examples/demo/config-example.json` 复制成 `<序号>/config-exp<序号>.json`，和 `SQL/`、`实验报告.md` 放在同一个序号文件夹；
-2. 改配置里的 `template`（指向学校发的 `<序号>_command.docx`）、`markdown`、`out`、`sql_files`、`fence_to_sql`；
-3. 跑一遍生成器，打开 docx 核对报告表栏目、嵌套表格、每个代码块的内容。
-
-`template` 指向的母本**只用来取页面设置（纸张、页边距）和样式**，报告结构完全由 Markdown 决定——
-不要理解成「往母本的表格里填字」。
-
-## Markdown 怎么写
-
-正文列在 `<form>` 块里，栏目名照学校报告表的原样写（实验一 5 个；实验二 4 个，没有「实验重点和难点」）：
-
-```markdown
-# 实验报告
-
-<form>
-<title>实验报告</title>
-<row>题目 | 实验1  数据库定义实验 | 姓名 | 张三 | 学号 | 2025001</row>
-<row>日期 | 2026-10-08 | 实验环境 | MySQL 8.0 | 实验数据 | 学生选课库</row>
-
-<section name="1．实验目的：">
-掌握 DDL 的基本用法。
-</section>
-
-<section name="实验内容和要求：">
-1. 创建数据库 S；
-2. 创建表 S、P，设置主键与外键。
-</section>
-
-<section name="实验重点和难点："> ... </section>
-<section name="实验程序：">
-
-```sql
-CREATE DATABASE S;
-```
-
-</section>
-<section name="实验总结："> ... </section>
-</form>
-
-## 附：实验脚本清单
-| 文件 | 对应任务 | 说明 |
-```
-
-| 标签 / 语法 | 作用 |
+| 课程 | 如何传入截图和模板 |
 | --- | --- |
-| `<form>` … `</form>` | 报告表区域，里面的内容渲染进 6 列表格 |
-| `<title>…</title>` | 报告表第 1 行标题（6 列合并） |
-| `<row>键 | 值 | 键 | 值 | 键 | 值</row>` | 一行信息（题目/姓名/学号 或 日期/实验环境/实验数据），3 对一组填满 6 列 |
-| `<section name="栏目名：">` … `</section>` | 一个栏目；栏内支持段落、列表、引用、表格、代码块、`---` 分隔线、`**加粗**`、`` `等宽` `` |
-| `<form>` 之外的 Markdown | 附录章节（如脚本清单表），排在报告表之后 |
+| SQL | Markdown 中单独一行写 `![](captures/query.png)`，表内外均可。图和 SQL 路径相对 Markdown。母本提供页面设置和样式，`<form>` 决定表格。参见[详细配置与故障排查](skills/sql_report_make/reference/排版规范.md)。 |
+| Python | `source_images`、`result_images` 为相对配置文件的路径数组。可用 `programs` 组织一题多程序。母本只提供页面几何信息，新报告采用无外框正文。 |
+| 数据结构 | `algorithms[].images` 放关键源码图，`results[].images` 放对应运行图。可选 `cover` 接受独立单节 Word 封面。路径相对配置文件。 |
 
-## 目录结构
-
-```
-sql_skills/
-├─ README.md                      本文件（给使用者看）
-├─ CHANGELOG.md                   版本记录
-├─ LICENSE                        MIT
-├─ .github/workflows/test.yml     CI：Ubuntu / Windows 上跑冒烟测试
-├─ tests/test_demo.py             冒烟测试：跑 demo 并校验排版约定
-└─ skills/sql_report_make/        技能本体（复制这个文件夹即可安装）
-   ├─ SKILL.md                    技能主文档（给 AI 助手看）
-   ├─ scripts/make_sql_report.py  生成器：Markdown → docx，约 900 行
-   ├─ examples/demo/              可直接运行的示例
-   │  ├─ config-example.json      示例配置（全部相对路径）
-   │  ├─ 实验报告.md              示例报告
-   │  ├─ template.docx            空白母本（由 make_template.py 生成）
-   │  ├─ make_template.py         重新生成母本
-   │  └─ SQL/*.sql                被引用进报告的脚本
-   └─ reference/排版规范.md       排版规范、统一黑色的原理、踩坑记录
-```
-
-## 配置字段
-
-| 字段 | 说明 |
-| --- | --- |
-| `template` | 母本 `<序号>_command.docx`：只取页面设置与样式；不存在时退回默认 A4（上下 72pt、左右 90pt） |
-| `markdown` | 报告 Markdown 路径（正文在 `<form>` 块里） |
-| `out` | 输出 docx 路径（目录不存在会自动创建） |
-| `fonts` | `body` 正文字体（宋体）、`heading` 栏目标题字体（黑体）、`code` 代码字体（Consolas） |
-| `sizes` | `body_pt` / `code_pt` / `table_pt` 字号 |
-| `toc` | 目录：`enabled`（默认 `false`）、`title` |
-| `space_fix` | `true` 时把全角空格 `U+3000` 换成两个半角空格 |
-| `label_map` | 可选：把 `## 一、实验目的` 这类标题映射成栏目名（用 `<form>` 时不需要） |
-| `highlight` | 代码块着色规则 `{正则: 颜色}`；全部填 `000000` 即为纯黑 |
-| `fence_to_sql` | `{代码块序号: 文件名}`：把该序号的代码块换成 `sql_files` 里的源文件内容。**序号按全文代码块出现顺序从 0 数，包含报告表内部的代码块**；生成器会打印「命中 x/y」 |
-| `sql_files` | 逻辑名 → `.sql` 路径；相对路径按 **`markdown` 所在目录**解析 |
-| `summary_table` | 可选：文末再追加一张小结表 `enabled/title/columns/rows` |
-
-`template`/`markdown`/`out` 的相对路径按**配置文件所在目录**解析，`sql_files` 的相对路径按 **markdown 所在目录**解析，
-也可以全用绝对路径——仓库里所有示例都用相对路径，换机器不用改。
-
-## 排版规范速查
-
-| 内容 | 行距（固定值） | 字号 | 颜色 |
-| --- | --- | --- | --- |
-| 报告标题（`#`） | 18 磅 | 16 磅加粗居中 | 黑 |
-| 一级/二级标题（`##`/`###`） | 18 磅 | 14 / 12 磅加粗 | 黑 |
-| 正文、列表、引用 | 18 磅 | 12 磅，首行缩进 2 字符 | 黑 |
-| 报告表栏目名 | 14 磅 | 12 磅加粗（黑体） | 黑 |
-| 报告表内容、表格 | 14 磅 | 10.5 磅 | 黑 |
-| 代码、命令输出 | 12 磅 | 9 磅 Consolas | 黑 |
-
-## 常见问题
-
-- **改了 Markdown 后代码块内容串了？** `fence_to_sql` 按全文代码块顺序编号，增删表格/代码块都会让编号整体错位，改完必须逐个核对。
-- **报告里出现蓝色/红色？** 检查是否只改了正文 run；样式定义和 `theme1.xml` 也要一起改（生成器已处理）。
-- **行距忽大忽小？** 必须用 `exact` 固定行距并 `snapToGrid=0`，同时把 `sectPr` 的 `docGrid` 设成 `default`。
-- **代码块空行被 WPS 吃掉？** 空行用零宽空格 `\u200b` 占位（生成器已处理）。
-- **docx 能直接改吗？** 不建议，docx 是生成物；改内容改 `实验报告.md`，重新生成。
-- 更多踩坑记录见 [`reference/排版规范.md`](skills/sql_report_make/reference/排版规范.md) 与 [`SKILL.md`](skills/sql_report_make/SKILL.md)。
-
-## 开发与测试
+**Python 源码归档**    在本地实验目录准备好已验收的程序和必要输入，按清单打包。以下命令仅演示收录一个虚构示例。需要输入文件时，在命令末尾追加相对源码目录的文件名。
 
 ```bash
-pip install python-docx
-python tests/test_demo.py     # 生成 demo 并校验：黑色 / 三档行距 / 报告表结构 / 全角空格 / 可重复生成
+python skills/python-report-make/scripts/pack_sources.py skills/python-report-make/examples/demo skills/python-report-make/examples/demo/out/source.zip readings.py
 ```
 
-测试覆盖：`fence_to_sql` 全部命中、`gridSpan=6` 的两次合并、无 `PAGEREF`/书签、`document.xml` 与实际 run 全黑、
-主题配色全黑、栏目齐全、嵌套表格存在、两次生成 `document.xml` 的 sha256 相同。
-CI 在 Ubuntu 与 Windows、Python 3.10 / 3.13 上跑同一个测试（见 `.github/workflows/test.yml`）。
+## 隐私与验证
 
-改动生成器后请连跑两遍比对 `document.xml` 的 sha256——书签 id 之类必须用确定性序号，不要用 `hash()`。
+- 报告、截图、学校模板、账户信息和本地配置放在仓库外。发布前检查暂存文件、文档属性、截图边缘、命令行路径和 Git 提交邮箱。忽略规则无法清除已经跟踪的文件或历史提交。
+- 校验脚本只检查文件、格式和归档。结果是否真实、算法是否符合题意，需要结合实际程序、数据库环境和运行记录判断。
+- 在仓库根目录执行以下测试。测试使用临时目录，覆盖原 SQL 功能、截图嵌入、模板页边距、独立安装、草稿与正式生成、源码归档。
 
-## License
+```bash
+python tests/test_demo.py
+python -m unittest discover -s tests -p "test_reports.py" -v
+```
 
-[MIT](LICENSE)
+[MIT 许可](LICENSE)    [更新记录](CHANGELOG.md)

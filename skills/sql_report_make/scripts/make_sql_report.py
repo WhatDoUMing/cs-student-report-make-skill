@@ -1,30 +1,17 @@
 # -*- coding: utf-8 -*-
-"""sql_report_make —— 由 Markdown 实验报告生成排版统一的 Word 实验报告。
-
-用法：
-    python make_sql_report.py <配置文件.json>
-
-配置文件示例见 examples/config-exp1.json。脚本做五件事：
-  1. 解析 Markdown（标题 / 段落 / 列表 / 引用 / 表格 / 代码块 / 分隔线 / <form> 报告表）；
-  2. 按统一规范排版成 docx：全文黑色、统一固定行距、代码块等宽字体；
-  3. 全角空格统一换成两个半角空格；章节标题可按 label_map 映射成报告表栏目名；
-  4. 【可选】把 <form> 块渲染成母本尾部那张 6 列报告表，并插入表格单元格；
-  5. 保存并自检：正文颜色、实际 run 颜色、使用样板式颜色、行距取值、段落/表格数。
-     另可选生成“目录”表（PAGEREF 域），默认关闭。
-
-依赖：python-docx（必需）、Pillow（可选，仅在需要插入截图时使用）。
-"""
+"""Render a Markdown form, optional SQL files and local images into a Word report."""
 import json
 import os
 import re
 import sys
 
 from docx import Document
+from docx.image.image import Image
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Pt, RGBColor
+from docx.shared import Cm, Pt, RGBColor
 
 BLACK = RGBColor(0, 0, 0)
 CENTER = WD_ALIGN_PARAGRAPH.CENTER
@@ -40,7 +27,7 @@ LINE_TABLE = 14
 # 一、配置
 # ==========================================================================
 def load_config(path):
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8-sig") as f:
         cfg = json.load(f)
     base = os.path.dirname(os.path.abspath(path))
 
@@ -54,11 +41,28 @@ def load_config(path):
     cfg["markdown"] = resolve(cfg["markdown"])
     cfg["out"] = resolve(cfg.get("out") or "实验报告.docx")
     cfg["template"] = resolve(cfg.get("template"))
+    if not cfg["out"].lower().endswith(".docx"):
+        raise ValueError("out 须为 .docx 文件")
+    if cfg["template"] and os.path.realpath(cfg["template"]) == os.path.realpath(cfg["out"]):
+        raise ValueError("输出不能覆盖母本")
     if not os.path.exists(cfg["markdown"]):
         raise SystemExit(f"Markdown 不存在：{cfg['markdown']}")
     cfg.setdefault("fonts", {})
     cfg.setdefault("sizes", {})
     return cfg
+
+
+def local_file(markdown, name):
+    name = name.replace("\\", "/")
+    if "://" in name or name.startswith("//"):
+        raise ValueError("请使用本地文件")
+    path = os.path.normpath(os.path.join(os.path.dirname(markdown), name))
+    if not os.path.isfile(path):
+        raise FileNotFoundError(f"找不到文件 {name}")
+    return path
+
+
+PICTURE = re.compile(r"!\[([^\]]*)\]\((.+)\)")
 
 
 def opt(cfg, key, default):
@@ -134,6 +138,13 @@ def parse_markdown(text, counter=None):
             counter[0] += 1
             continue
 
+        picture = PICTURE.fullmatch(s)
+        if picture:
+            blocks.append({"type": "image", "caption": picture[1].strip(),
+                           "path": picture[2].strip()})
+            i += 1
+            continue
+
         # 分隔线
         if re.match(r"^\s*(-{3,}|\*{3,}|_{3,})\s*$", line):
             blocks.append({"type": "hr"})
@@ -198,6 +209,8 @@ def parse_markdown(text, counter=None):
         while i < n and lines[i].strip() and not re.match(
                 r"^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```|\|)", lines[i]) \
                 and not re.match(r"^\s*(-{3,}|\*{3,}|_{3,})\s*$", lines[i]):
+            if PICTURE.fullmatch(lines[i].strip()):
+                break
             buf.append(lines[i].strip())
             i += 1
         blocks.append({"type": "para", "text": " ".join(buf)})
@@ -315,6 +328,7 @@ class Builder:
             size, font, align, before, after = 12, self.font_heading, None, 8, 4
         p = self.para(text, font=font, size=size, bold=True, align=align,
                       line=LINE_BODY, before=before, after=after)
+        p.paragraph_format.keep_with_next = True
         bid = len(self.headings) + 1
         self.headings.append((bid, level, text))
         if self.toc_enabled:
@@ -352,7 +366,7 @@ class Builder:
 
     def list_block(self, items, ordered):
         for k, item in enumerate(items, 1):
-            mark = f"{k}. " if ordered else "· "
+            mark = f"{k}. " if ordered else "- "
             p = self.para(mark + self.normalize(item), line=LINE_BODY,
                           before=0, after=0)
             p.paragraph_format.left_indent = Pt(24)
@@ -400,6 +414,33 @@ class Builder:
         run = p.add_run(text)
         style_run(run, self.font_body, self.sz_table, bold)
 
+    def image(self, block, cell=None):
+        path = local_file(self.cfg["markdown"], block["path"])
+        img = Image.from_file(path)
+        page = self.doc.sections[0]
+        padding = Cm(0.65) if cell is not None else 0
+        width = min(Cm(15), page.page_width - page.left_margin - page.right_margin - padding)
+        height = min(Cm(16), page.page_height - page.top_margin - page.bottom_margin - Cm(3))
+        if min(width, height) <= 0:
+            raise ValueError("母本可用页面过小")
+        scale = min(width / img.px_width, height / img.px_height)
+        parent = cell if cell is not None else self.doc
+        p = parent.add_paragraph()
+        p.alignment = CENTER
+        set_line(p, LINE_TABLE, 3, 3)
+        p.paragraph_format.line_spacing = 1.0
+        p.paragraph_format.first_line_indent = Pt(0)
+        p.paragraph_format.keep_together = True
+        p.paragraph_format.keep_with_next = bool(block["caption"])
+        shape = p.add_run().add_picture(path, width=round(img.px_width * scale),
+                                       height=round(img.px_height * scale))
+        if block["caption"]:
+            shape._inline.docPr.set("descr", block["caption"])
+            caption = parent.add_paragraph()
+            caption.alignment = CENTER
+            set_line(caption, LINE_TABLE if cell is not None else LINE_BODY, 0, 3)
+            style_run(caption.add_run(block["caption"]), self.font_body, 9)
+
     # ---------- 教师报告表 ----------
     def form_table(self, form, code_renderer=None):
         """按母本尾部那张 6 列报告表排版：标题行 / 信息行 / 栏目内容行。
@@ -418,11 +459,8 @@ class Builder:
         t.autofit = True
 
         # 第 1 行：标题（6 列合并）
-        self._fill_cell(t.cell(0, 0), self.normalize(title), bold=True,
-                        align=CENTER)
-        for j in range(1, 6):
-            self._fill_cell(t.cell(0, j), "", align=CENTER)
-        self._merge_row(t.rows[0])
+        title_cell = t.cell(0, 0).merge(t.cell(0, 5))
+        self._fill_cell(title_cell, self.normalize(title), bold=True, align=CENTER)
 
         # 信息行：题目/姓名/日期 等（键居中、值左对齐）
         for ri, info in enumerate(info_rows, 1):
@@ -434,8 +472,9 @@ class Builder:
                 self._fill_cell(t.cell(ri, j), txt,
                                 align=CENTER if j % 2 == 0 else LEFT)
 
-        # 最后一行：5 个栏目（加粗栏目名 + 内容）
-        cell = t.cell(len(info_rows) + 1, 0)
+        # 合并最后一行，依次写入各栏目
+        last = t.rows[-1].cells
+        cell = last[0].merge(last[-1])
         cell.text = ""
         first = True
 
@@ -451,10 +490,18 @@ class Builder:
         for sec in sections:
             # 栏目名
             lp = add_cell_par()
+            lp.paragraph_format.keep_with_next = bool(sec.get("blocks"))
             run = lp.add_run(sec.get("name", ""))
             style_run(run, self.font_heading, self.sz_body, bold=True)
             for blk in sec.get("blocks", []):
                 bt = blk.get("type")
+                if bt == "image":
+                    self.image(blk, cell)
+                    continue
+                if bt == "quote":
+                    for line in blk["lines"]:
+                        self._cell_runs(add_cell_par(), line)
+                    continue
                 if bt == "code":
                     if code_renderer is not None:
                         code_renderer(blk["lines"], cell, blk.get("fence_no"))
@@ -464,7 +511,7 @@ class Builder:
                     continue
                 if bt in ("ul", "ol"):
                     for k, item in enumerate(blk["items"], 1):
-                        mark = f"{k}. " if bt == "ol" else "· "
+                        mark = f"{k}. " if bt == "ol" else "- "
                         p = add_cell_par()
                         self._cell_runs(p, mark + item)
                     continue
@@ -481,6 +528,7 @@ class Builder:
                     continue
                 if bt == "heading":
                     p = add_cell_par()
+                    p.paragraph_format.keep_with_next = True
                     r = p.add_run(self.normalize(blk["text"]))
                     style_run(r, self.font_heading, self.sz_body, bold=True)
                     continue
@@ -491,7 +539,6 @@ class Builder:
                 p = add_cell_par()
                 self._cell_runs(p, text)
 
-        self._merge_row(t.rows[len(info_rows) + 1])
         self.para("", line=LINE_BODY, after=0)
         return t
 
@@ -521,23 +568,6 @@ class Builder:
             for j in range(ncol):
                 txt = self.normalize(row[j]) if j < len(row) else ""
                 self._fill_cell(t.cell(ri, j), txt, align=LEFT)
-
-    @staticmethod
-    def _merge_row(row):
-        """把一行的所有单元格横向合并（row.cells 的底层 tc 保留第一个）。"""
-        tcs = row._tr.findall(qn("w:tc"))
-        if len(tcs) < 2:
-            return
-        first = tcs[0]
-        tcpr = first.find(qn("w:tcPr"))
-        if tcpr is None:
-            tcpr = OxmlElement("w:tcPr")
-            first.insert(0, tcpr)
-        span = OxmlElement("w:gridSpan")
-        span.set(qn("w:val"), str(len(tcs)))
-        tcpr.append(span)
-        for tc in tcs[1:]:
-            row._tr.remove(tc)
 
     # ---------- 目录 ----------
     def toc(self, title):
@@ -679,12 +709,13 @@ def force_black_theme(path):
 def set_page_setup(doc, cfg):
     """按母本设置页边距，并关闭文档网格（否则行距会被网格重排）。"""
     sec = doc.sections[0]
-    sec.page_width = Pt(595.3)          # A4 宽
-    sec.page_height = Pt(841.9)         # A4 高
-    sec.top_margin = Pt(72)
-    sec.bottom_margin = Pt(72)
-    sec.left_margin = Pt(90)
-    sec.right_margin = Pt(90)
+    if not cfg.get("template") or not os.path.isfile(cfg["template"]):
+        sec.page_width = Pt(595.3)          # A4 宽
+        sec.page_height = Pt(841.9)         # A4 高
+        sec.top_margin = Pt(72)
+        sec.bottom_margin = Pt(72)
+        sec.left_margin = Pt(90)
+        sec.right_margin = Pt(90)
     sectPr = sec._sectPr
     for grid in sectPr.findall(qn("w:docGrid")):
         grid.set(qn("w:type"), "default")
@@ -765,7 +796,7 @@ def check(path):
     bad = [c for c in list(doc_colors) + list(run_colors)
            if c.upper() not in ("000000", "AUTO")]
     ok = not bad and not used_style_colors
-    print("  结论：" + ("全文黑色、行距统一为三档固定值" if ok
+    print("  结论：" + ("全文黑色，请检查行距和分页" if ok
                       else f"仍有非黑色：{bad or used_style_colors}"))
     return ok
 
@@ -775,13 +806,13 @@ def main():
         raise SystemExit("用法：python make_sql_report.py <配置文件.json>")
     cfg = load_config(sys.argv[1])
 
-    with open(cfg["markdown"], encoding="utf-8") as f:
+    with open(cfg["markdown"], encoding="utf-8-sig") as f:
         md = f.read()
     fence_counter = [0]
     blocks = parse_markdown(md, fence_counter)
     print(f"解析到 {len(blocks)} 个内容块，代码块 {fence_counter[0]} 个（含报告表内）")
 
-    # 母本 <序号>_command.docx（工作区根目录）只用来取页面设置（纸张与页边距），报告结构由 Markdown 决定
+    # 使用母本的页面设置与样式，正文结构由 Markdown 决定。
     tpl = cfg.get("template")
     if tpl and os.path.exists(tpl):
         doc = Document(tpl)
@@ -792,9 +823,8 @@ def main():
         print(f"  页面设置取自母本：{os.path.basename(tpl)}")
     else:
         doc = Document()
-        set_page_setup(doc, cfg)
         if tpl:
-            print(f"  [warn] 母本不存在，改用默认页面设置：{tpl}")
+            raise FileNotFoundError(f"母本不存在 {tpl}")
     # 默认样式先改成黑色，避免样式自带彩色
     normal = doc.styles["Normal"]
     normal.font.name = opt(cfg["fonts"], "body", "宋体")
@@ -830,17 +860,13 @@ def main():
             if fence_no in fence_targets and fence_no not in applied:
                 target = fence_targets[fence_no]
                 if target in sql_files:
-                    p = sql_files[target]
-                    if not os.path.isabs(p):
-                        p = os.path.normpath(
-                            os.path.join(os.path.dirname(cfg["markdown"]), p))
-                    with open(p, encoding="utf-8") as f:
+                    p = local_file(cfg["markdown"], sql_files[target])
+                    with open(p, encoding="utf-8-sig") as f:
                         lines = f.read().rstrip("\n").split("\n")
                     applied.append(fence_no)
                     print(f"  代码块{fence_no} 改为引用源文件：{target}")
                 else:
-                    print(f"  [warn] fence_to_sql[{fence_no}] 指向的 {target} "
-                          f"不在 sql_files 里，已忽略")
+                    raise ValueError(f"fence_to_sql[{fence_no}] 未在 sql_files 中配置 {target}")
         for raw in lines:
             text = raw.rstrip() or "\u200b"
             if cell is not None:
@@ -873,6 +899,8 @@ def main():
             b.hr()
         elif t == "table":
             b.table(blk["header"], blk["rows"])
+        elif t == "image":
+            b.image(blk)
         elif t == "form":
             # <form> 内的代码块与正文共用编号（解析阶段已记录 fence_no）
             form = blk["form"]
@@ -890,6 +918,9 @@ def main():
         print(f"  fence_to_sql：命中 {len(applied)}/{len(fence_targets)}"
               + (f"，未命中 {missed}（全文共 {total_fences[0]} 个代码块，"
                  f"请核对编号）" if missed else ""))
+
+        if missed:
+            raise ValueError(f"代码块编号不存在 {missed}")
 
     # 附加：实验小结表（可选）
     sum_cfg = cfg.get("summary_table") or {}
@@ -925,7 +956,8 @@ def main():
     if themed:
         print(f"  主题配色改为黑色 {themed} 处")
     ok = check(cfg["out"])
-    print("  结论：" + ("全部为黑色，行距统一" if ok else "仍有非黑色，请检查"))
+    if not ok:
+        print("请检查语法高亮的配色")
 
 
 if __name__ == "__main__":

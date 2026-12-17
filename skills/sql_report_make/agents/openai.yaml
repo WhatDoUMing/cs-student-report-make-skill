@@ -1,0 +1,4 @@
+interface:
+  display_name: "数据库实验报告"
+  short_description: "核对 SQL、执行结果与数据库实验要求，生成带截图的 Word 报告"
+  default_prompt: "用 $sql-report-make 依据本次指导书、SQL 脚本和执行截图制作数据库实验报告。"

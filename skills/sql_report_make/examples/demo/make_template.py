@@ -1,13 +1,5 @@
 # -*- coding: utf-8 -*-
-"""生成 demo 用的空白母本 template.docx（A4、页边距 72/90 磅、宋体 12 磅）。
-
-真实使用时把配置里的 `template` 指向你自己的 `<序号>_command.docx`（学校发的实验指导书）即可，
-本脚本只是为了让仓库里的示例在没有学校文件的情况下也能直接跑通——生成器只从母本取
-页面设置与样式。
-
-用法：
-    python examples/demo/make_template.py
-"""
+"""可选的空白 A4 母本生成器，运行后将配置 template 设为 template.docx。"""
 import os
 
 from docx import Document
@@ -32,7 +24,8 @@ def main():
     normal.font.name = "宋体"
     normal.font.size = Pt(12)
 
-    doc.save(out)
+    with open(out, "xb") as f:
+        doc.save(f)
     print("已生成母本：", out)
 
 
