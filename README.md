@@ -15,12 +15,23 @@
 
 ## 安装
 
-先获取仓库。运行 Word 生成器需要 Python 3.10 或更高版本和 `python-docx`。
+运行 Word 生成器需要 Python 3.10 或更高版本和 `python-docx`。
+
+```bash
+python -m pip install "python-docx>=1.1"
+```
+
+### 下载 ZIP 安装（推荐）
+
+在 [GitHub Releases](https://github.com/WhatDoUMing/cs-student-report-make-skill/releases/latest) 下载三合一包或单科包。解压后，把需要的文件夹直接复制到 Codex 的 `skills` 目录。默认位置为 `~/.codex/skills/`。如果设置了 `CODEX_HOME`，请使用该目录下的 `skills/`。
+
+例如，安装 Python 后应能看到 `skills/python-report-make/SKILL.md`。重新打开助手即可使用。
+
+### 从源码安装
 
 ```bash
 git clone https://github.com/WhatDoUMing/cs-student-report-make-skill.git
 cd cs-student-report-make-skill
-python -m pip install "python-docx>=1.1"
 ```
 
 将需要的技能文件夹完整复制到助手的技能目录。每个目录包含 `SKILL.md`、界面信息、脚本和示例。下面的命令从仓库根目录执行，适用于首次安装。只需一门课时保留对应的复制命令即可。
@@ -64,7 +75,7 @@ cp -R skills/data-structure-report-make "$dest/"
 
 ## 先试排一份报告
 
-从仓库根目录运行所选命令。示例全用虚构材料，无需连接数据库、安装 IDE 或提供个人资料。
+通过 ZIP 安装时，请按各技能的 `SKILL.md` 在技能目录运行示例。使用源码时，从仓库根目录运行下列命令。示例全用虚构材料，无需连接数据库、安装 IDE 或提供个人资料。
 
 ```bash
 python skills/sql_report_make/scripts/make_sql_report.py skills/sql_report_make/examples/demo/config-example.json
@@ -90,17 +101,6 @@ python skills/data-structure-report-make/scripts/make_report.py skills/data-stru
 
 ```bash
 python skills/python-report-make/scripts/pack_sources.py skills/python-report-make/examples/demo skills/python-report-make/examples/demo/out/source.zip readings.py
-```
-
-## 隐私与验证
-
-- 报告、截图、学校模板、账户信息和本地配置放在仓库外。发布前检查暂存文件、文档属性、截图边缘、命令行路径和 Git 提交邮箱。忽略规则无法清除已经跟踪的文件或历史提交。
-- 校验脚本只检查文件、格式和归档。结果是否真实、算法是否符合题意，需要结合实际程序、数据库环境和运行记录判断。
-- 在仓库根目录执行以下测试。测试使用临时目录，覆盖原 SQL 功能、截图嵌入、模板页边距、独立安装、草稿与正式生成、源码归档。
-
-```bash
-python tests/test_demo.py
-python -m unittest discover -s tests -p "test_reports.py" -v
 ```
 
 [MIT 许可](LICENSE)    [更新记录](CHANGELOG.md)
